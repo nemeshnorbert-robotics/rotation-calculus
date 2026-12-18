@@ -1,0 +1,710 @@
+\documentclass[12pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage[left=2cm, right=2cm, top=2cm, bottom=2cm,
+    bindingoffset=0cm]{geometry}
+\usepackage[colorlinks=true, urlcolor=blue, linkcolor=blue, citecolor=blue,
+    pdfborder={0 0 0}]{hyperref}
+\hypersetup{frenchlinks=true,pdflang=en}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+
+\newenvironment{proof}{\par $\triangleleft$}{$\triangleright$}
+
+\pagestyle{plain}
+
+\begin{document}
+
+\begin{center}
+
+    \Large \textbf{Rotation Calculus}\\[0.2cm]
+    \normalsize Quaternions and Lie Algebras\\[0.5cm]
+    \footnotesize {Norbert T. Nemesh}\\[0.5cm]
+
+\end{center}
+A car can yaw a few degrees without changing its position. We can describe
+that change by an axis and an angle, store it as a rotation matrix or a
+quaternion, or describe it by an angular velocity over time. These notes
+show how to switch between those descriptions, combine rotations, and
+calculate what a small orientation error does to a vector.
+
+We assume basic matrix multiplication, dot and cross products, and
+single-variable calculus. No prior knowledge of quaternions, Lie theory,
+or estimation is needed. All frames are right-handed and orthonormal,
+vectors are columns, and angles are in radians. The symbols $e_1$, $e_2$,
+and $e_3$ denote the standard unit vectors. On a first reading, follow the
+examples; the final section contains optional derivations and extensions.
+
+\section{Frames, quaternions, and rotation vectors}\label{SectionAppendix}
+
+\paragraph{Frames and conventions.}
+The matrix $R_A^C$ maps components from frame $A$ to frame $C$. For the
+same vector, $v^C=R_A^C v^A$. Its columns are the axes of $A$ expressed in
+$C$. Consequently, for a third frame $B$,
+\begin{equation}
+    R_A^C=R_B^C R_A^B,\qquad R_C^A={(R_A^C)}^T.
+\end{equation}
+This changes the coordinates of a fixed vector. The same numerical matrix
+can describe an active rotation if both the input and output are interpreted in a single
+fixed basis. When changing coordinates, label both the input and output frames.
+
+The skew matrix of $v$ represents the map $x\mapsto v\times x$:
+\begin{equation}
+    {[v]}_\times=\begin{bmatrix}
+        0   &-v_3& v_2\\
+        v_3 &0   &-v_1\\
+        -v_2&v_1 &0
+    \end{bmatrix}.
+\end{equation}
+Vectors in a cross product must be expressed in the same frame.
+A proper rotation preserves cross products, so
+\begin{equation}
+    R_A^C {[v^A]}_\times {(R_A^C)}^T={[R_A^C v^A]}_\times .
+\end{equation}
+For instance, \({[e_3]}_\times e_1=e_2\) while \({[e_3]}_\times e_3=0\).
+The skew matrix by itself is not a rotation. It gives the direction
+in which each vector starts to move when rotated about the axis.
+The identity above says that changing the frame before or after
+forming this map gives the same result.
+
+\subsection{Quaternions}\label{SubsectionQuaternions}
+
+A rotation matrix uses nine entries. A unit quaternion stores the same
+orientation using four numbers constrained to have length one. Think of
+a quaternion as a pair: a scalar $w$ and a three-vector $v$. We write the
+scalar first and use the Hamilton product below. Addition and multiplication
+by real numbers act componentwise. The symbol $\otimes$ means quaternion
+multiplication, not entrywise multiplication. The product, conjugate, and norm are
+\begin{equation}
+    \begin{aligned}
+        \begin{bmatrix}w_1\\v_1\end{bmatrix}\otimes
+        \begin{bmatrix}w_2\\v_2\end{bmatrix}
+         &=\begin{bmatrix}
+             w_1w_2-v_1^T v_2\\
+             w_1v_2+w_2v_1+v_1\times v_2
+         \end{bmatrix},\\
+        \begin{bmatrix}w\\v\end{bmatrix}^{\!*}
+         &=\begin{bmatrix}w\\-v\end{bmatrix},\qquad
+        \left\Vert\begin{bmatrix}w\\v\end{bmatrix}\right\Vert
+          =\sqrt{w^2+v^T v}.
+    \end{aligned}
+\end{equation}
+The product is associative and distributive but not commutative. The identity
+quaternion is $e={(1,0,0,0)}^T$. Since $q\otimes q^*=\Vert q\Vert^2e$,
+every nonzero quaternion has inverse $q^{-1}=q^*/\Vert q\Vert^2$.
+The norm of a product is the product of the norms. Thus products and
+inverses of unit quaternions are again unit quaternions, and for them
+$q^{-1}=q^*$. These quaternions form the unit sphere $S^3$ in $\mathbb R^4$. A quaternion with scalar part zero is called
+pure; $q\{v\}$ is the pure quaternion with vector part $v$.
+Write $\operatorname{Im}(q)$ for the vector part.
+
+For a fixed $q$ with scalar part $w$ and vector part $v$, multiplication
+on either side is linear in the other operand:
+\begin{equation}
+    \begin{aligned}
+        {[q]}_L&=wI_4+\begin{bmatrix}
+            0&-v^T\\
+            v&{[v]}_\times
+        \end{bmatrix},&
+        {[q]}_R&=wI_4+\begin{bmatrix}
+            0&-v^T\\
+            v&-{[v]}_\times
+        \end{bmatrix}.
+    \end{aligned}
+\end{equation}
+Thus \({[q_1]}_L q_2=q_1\otimes q_2={[q_2]}_R q_1\).
+A scalar-last storage layout changes the component formulas, not the
+geometric meaning, provided the conversion is applied consistently.
+
+\subsection{Quaternions, orthogonal matrices, and rotations}\label{SubsectionQuaternionsOrthogonalMatricesAndRotations}
+
+\paragraph{The rotation group.}
+The proper rotation matrices form the group
+\begin{equation}
+    SO(3)=\{R\in\mathbb R^{3\times3}: R^T R=I,\ \det R=1\}.
+\end{equation}
+The equation \(R^T R=I\) says that the columns are orthonormal, so
+multiplication by $R$ preserves lengths and angles. The determinant
+condition excludes reflections. These matrices form a group: products
+compose rotations, $I$ leaves every vector unchanged, and the inverse
+$R^T$ undoes the rotation.
+
+A unit quaternion $q$ rotates a vector $x$ to
+$\operatorname{Im}(q\otimes q\{x\}\otimes q^{-1})$. Expanding both products
+for a quaternion with scalar part $w$ and vector part $v$ gives
+\begin{equation}
+    R\{q\}=(w^2-v^T v)I+2vv^T+2w{[v]}_\times.
+\end{equation}
+Successive conjugations multiply in the same order as the corresponding
+rotation matrices. In particular, $q_A^C=q_B^C\otimes q_A^B$ if the two
+quaternions are chosen to compose with that sign, and
+$R\{q_1\otimes q_2\}=R\{q_1\}R\{q_2\}$. The matrices for $q$ and $-q$
+coincide. Only $\pm e$ represent the identity: a quaternion in the kernel
+commutes with every pure quaternion, so its vector part must be zero by
+the cross-product term. The axis-angle formula below represents every
+rotation, so each rotation has exactly two unit-quaternion representatives.
+
+\paragraph{The matrix exponential: start in two dimensions.}
+For a square matrix $M$, define
+\begin{equation}
+    \exp(M)=I+M+\frac{M^2}{2!}+\frac{M^3}{3!}+\cdots .
+\end{equation}
+Here $M^2=MM$, and $M^n$ means $n$ copies multiplied together.
+This is the scalar Taylor series for the exponential, with matrix
+powers in place of scalar powers. It is not the exponential applied
+to each entry. The series converges for every square matrix: using a
+matrix norm with $\Vert AB\Vert\leq\Vert A\Vert\Vert B\Vert$, the $n$th term
+has norm at most $\frac{\Vert M\Vert^n}{n!}$. The sum of these bounds is finite,
+since it is part of the ordinary exponential series.
+
+\begin{example}
+    In the plane, the matrix $J$ below sends \({(1,0)}^T\) to \({(0,1)}^T\),
+    and $J^2=-I$. So the even powers of $\theta J$ give the cosine
+    series times $I$, and the odd powers give the sine series times $J$:
+    \begin{equation}
+        J=\begin{bmatrix}0&-1\\1&0\end{bmatrix},\qquad
+        \exp(\theta J)=I\cos\theta+J\sin\theta
+                      =\begin{bmatrix}
+                          \cos\theta & -\sin\theta \\
+                          \sin\theta &  \cos\theta
+                       \end{bmatrix}.
+    \end{equation}
+    Thus $\exp(\theta J)$ is the familiar counterclockwise rotation
+    through $\theta$. Its first column starts at \({(1,0)}^T\) and
+    initially moves in the direction \({(0,1)}^T\) as $\theta$ increases.
+\end{example}
+
+Two facts from the series will be useful. If $S$ and $T$ commute
+($ST=TS$), multiplying the two series and grouping terms by degree
+gives $\exp(S+T)=\exp(S)\exp(T)$, by the binomial formula.
+Taking $T=-S$ shows that $\exp(-S)$ is the inverse of $\exp(S)$.
+Also, for fixed $S$, differentiating the powers of $t$ gives
+\begin{equation}
+    \frac{d}{dt}\exp(tS)=S\exp(tS),\qquad \exp(0S)=I .
+\end{equation}
+The exponential turns a constant matrix rate into a finite change.
+The constant-rate attitude update uses this same fact.
+
+\paragraph{The Lie algebra: instantaneous rates at the identity.}
+Imagine watching a rotation matrix $R(t)$ as it starts from $R(0)=I$.
+Its initial rate $\dot R(0)$ is a matrix of entrywise derivatives; it is
+not itself a rotation. What matrices can occur as this initial rate?
+Differentiate \({R(t)}^T R(t)=I\) at zero to obtain
+\({\dot R(0)}^T+\dot R(0)=0\), so the rate must be skew-symmetric.
+
+Conversely, any skew-symmetric matrix $S$ can occur: take $R(t)=\exp(tS)$.
+Transposing the series gives \({R(t)}^T=\exp(tS^T)=\exp(-tS)\), which
+is the inverse. The orthogonal matrix $R(t)$ has determinant $1$ at
+$t=0$ and cannot switch to $-1$ continuously. Its initial rate is $S$.
+Thus the set of possible initial rates, called the tangent space at the
+identity, consists of all skew-symmetric matrices. With the bracket
+defined below this is the Lie algebra of $SO(3)$:
+\begin{equation}
+    \mathfrak{so}(3)=\{S\in\mathbb R^{3\times3}: S^T=-S\}
+                    =\{{[v]}_\times:v\in\mathbb R^3\}.
+\end{equation}
+A tangent matrix at $R_A^C$ can be written as $R_A^C{[v^A]}_\times$
+or as \({[R_A^C v^A]}_\times R_A^C\). In the first form the vector
+is expressed in $A$, and in the second form it is expressed in $C$.
+
+The operation called the Lie bracket compares two orders of multiplication:
+the bracket of $S$ and $T$ is $ST-TS$. For skew matrices this difference is
+again skew. The vector triple-product identity gives
+\begin{equation}
+    {[u]}_\times{[v]}_\times-{[v]}_\times{[u]}_\times={[u\times v]}_\times .
+\end{equation}
+Indeed, applied to $x$, the left-hand side is
+$u\times(v\times x)-v\times(u\times x)=(u\times v)\times x$.
+
+\paragraph{From an axis and angle to a rotation.}
+A rotation about a unit vector $u$ leaves $u$ fixed and turns vectors
+in the perpendicular plane. We pack the axis and signed angle $\phi$
+into one vector $\theta=\phi u$. The zero vector means no rotation;
+it needs no axis. On the perpendicular plane, the map $x\mapsto u\times x$
+is the same quarter turn as $J$ above, and it sends $u$ to zero.
+Thus $\exp({[\theta]}_\times)$ fixes the axis and turns its perpendicular
+plane through $\phi$. Every matrix in $SO(3)$ admits such a description:
+it has a fixed unit vector, and on the perpendicular plane it acts
+as a planar rotation. To see why there is a fixed vector, note that
+$R-I=R(I-R^T)$ and $\det R=1$. Hence $\det(R-I)=\det(I-R)$.
+In three dimensions $\det(I-R)=-\det(R-I)$, so both determinants vanish.
+Thus $(R-I)u=0$ has a nonzero solution, which we can normalize to length one.
+
+To obtain a formula in the original coordinates, use the vector
+triple-product identity:
+\begin{equation}
+    {[\theta]}_\times^2=\theta\theta^T-\Vert\theta\Vert^2 I,\qquad
+    {[\theta]}_\times^3=-\Vert\theta\Vert^2{[\theta]}_\times.
+\end{equation}
+Grouping the powers yields Rodrigues' formula:
+\begin{equation}
+    \exp({[\theta]}_\times)=I+
+    \frac{\sin\Vert\theta\Vert}{\Vert\theta\Vert}{[\theta]}_\times+
+    \frac{1-\cos\Vert\theta\Vert}{\Vert\theta\Vert^2}{[\theta]}_\times^2.
+\end{equation}
+The constant term is $I$. The odd powers contribute a multiple of
+the skew matrix of $\theta$. The nonconstant even powers contribute a
+multiple of \({[\theta]}_\times^2\). At zero use the limiting
+coefficients $1$ and $1/2$.
+
+To store this rotation as a quaternion, use half its angle. We write
+$\operatorname{Exp}$ (capital E) for the map from a rotation vector
+to a unit quaternion, and $\exp$ for the matrix exponential here:
+\begin{equation}
+    \operatorname{Exp}(\theta)=\begin{bmatrix}
+        \cos(\Vert\theta\Vert/2)\\
+        \dfrac{\sin(\Vert\theta\Vert/2)}{\Vert\theta\Vert}\theta
+    \end{bmatrix},\qquad
+    R\{\operatorname{Exp}(\theta)\}=\exp({[\theta]}_\times).
+\end{equation}
+The vector coefficient tends to $1/2$ at zero. To see the half-angle
+factor, substitute $w=\cos(\phi/2)$ and $v=u\sin(\phi/2)$ into $R\{q\}$.
+Then $2w\sin(\phi/2)=\sin\phi$ and $2\sin^2(\phi/2)=1-\cos\phi$,
+the two angle factors in Rodrigues' formula when the axis has unit length.
+
+\begin{example}
+    A positive quarter turn about the common third axis gives
+    \begin{equation}
+        R_A^C=\begin{bmatrix}
+            0&-1&0\\
+            1& 0&0\\
+            0& 0&1
+        \end{bmatrix},\qquad
+        q_A^C=\begin{bmatrix}
+            \sqrt{2}/2\\0\\0\\\sqrt{2}/2
+        \end{bmatrix}.
+    \end{equation}
+    The first axis of $A$ has components \({(0,1,0)}^T\) in $C$.
+    The two quaternions $q_A^C$ and $-q_A^C$ give this same matrix.
+    Actively turning a vector about the fixed first axis and then the
+    fixed second axis, each by a positive quarter turn, sends the first
+    unit vector to the negative third unit vector. Reversing the turns
+    sends it to the positive second unit vector.
+\end{example}
+
+\paragraph{From a rotation back to an axis and angle.}
+The exponential turns a rotation vector into a rotation.
+The rotation logarithm $\operatorname{Log}$ goes the other way.
+Its input can be a rotation matrix or a unit quaternion. A full turn
+changes no vector, so the answer is not unique unless we choose a range.
+We normally ask for the shortest turn, with angle $\phi\in[0,\pi]$.
+For example, the positive quarter turn above has rotation vector
+\({(0,0,\pi/2)}^T\) even if its quaternion is stored with the opposite sign.
+
+In a basis aligned with the rotation axis, the matrix has one diagonal
+entry equal to $1$ and two equal to $\cos\phi$. Because the trace (the
+sum of diagonal entries) does not depend on the basis, we recover
+the angle from $\cos\phi=(\operatorname{tr}R-1)/2$. For $0<\phi<\pi$,
+subtract the transpose in Rodrigues' formula to recover the signed axis
+and angle together:
+\begin{equation}
+    {[\operatorname{Log}(R)]}_\times
+    =\frac{\phi}{2\sin\phi}(R-R^T).
+\end{equation}
+Use a series near the identity, starting with coefficient $1/2$, and clamp the argument
+of $\arccos$ to $[-1,1]$ in floating-point arithmetic. The skew matrix
+on the left contains the three components of the rotation vector in its
+off-diagonal entries. Near $\pi$, $R-R^T$ is small even though the angle
+is large. Use a unit quaternion or recover the fixed axis from the
+matrix instead of dividing by a very small $\sin\phi$.
+
+For a unit quaternion, first choose the sign so the scalar part $w$
+is nonnegative. For $v\ne0$, its principal rotation vector is
+\begin{equation}
+    \operatorname{Log}\left(\begin{bmatrix}w\\v\end{bmatrix}\right)
+    =2\operatorname{atan2}(\Vert v\Vert,w)\frac{v}{\Vert v\Vert}.
+\end{equation}
+Here $\operatorname{atan2}(y,x)$ gives the angle of the planar vector
+with horizontal component $x$ and vertical component $y$.
+In this formula it reads the half angle from $(w,\Vert v\Vert)$.
+Use zero at the identity and the small-angle limit $2v$ near it.
+At a half turn, both axis signs give the same physical rotation,
+and the two principal rotation vectors have opposite signs.
+For example, the half turn about the third axis has vectors
+\({(0,0,\pi)}^T\) and \({(0,0,-\pi)}^T\). There is no single continuous
+principal choice across this cut. To compare two nearby orientations, take the logarithm of their
+relative rotation. Its angle is small even when each orientation is far
+from the identity.
+
+\section{Differential calculus for rotations}\label{SubsectionMatrices}
+
+\paragraph{Left and right perturbations.}
+Let $\widehat R_A^C$ be a nominal rotation and $R_A^C$ the perturbed one.
+Use $\delta\theta^A$ and $\delta\theta^C$ for the local rotation vector
+expressed in $A$ and $C$, respectively. Then
+\begin{equation}
+    R_A^C
+    =\widehat R_A^C\exp({[\delta\theta^A]}_\times)
+    =\exp({[\delta\theta^C]}_\times)\widehat R_A^C,\qquad
+    \delta\theta^C=\widehat R_A^C\delta\theta^A.
+\end{equation}
+The equality follows by conjugating the exponential term by term.
+It is exact for matching rotation vectors; the logarithm recovers
+them uniquely when the relative angle is below $\pi$. The words
+\emph{right} and \emph{left} refer to the side of multiplication.
+Recover the right perturbation from
+$\operatorname{Log}({(\widehat R_A^C)}^T R_A^C)$ and the left
+perturbation from $\operatorname{Log}(R_A^C {(\widehat R_A^C)}^T)$.
+
+\begin{example}
+    Take the nominal attitude to be the positive quarter turn about the
+    common third axis from the preceding example. It maps the first body
+    axis to the second fixed axis. Now tilt the attitude by a small angle
+    $\varepsilon$ about the second body axis, on the right. Applied to
+    \(v^A={(1,0,0)}^T\), the tilt first gives
+    \({(\cos\varepsilon,0,-\sin\varepsilon)}^T\) in the input coordinates.
+    The nominal quarter turn gives
+    \({(0,\cos\varepsilon,-\sin\varepsilon)}^T\) in the output coordinates.
+    Thus the change is approximately \({(0,0,-\varepsilon)}^T\).
+    In fixed coordinates this is the same as tilting the nominal
+    output \({(0,1,0)}^T\) about the negative first fixed axis.
+\end{example}
+
+For any fixed input vector $v^A$, the right-side approximation
+$\exp({[\delta\theta^A]}_\times)\simeq I+{[\delta\theta^A]}_\times$
+gives the output change $\widehat R_A^C(\delta\theta^A\times v^A)$.
+For the left-side approximation, take the cross product after the
+nominal rotation. Written as matrices multiplying the error vectors,
+the two first-order changes are
+\begin{equation}
+    \begin{aligned}
+        \delta(R_A^C v^A)
+         &\simeq-\widehat R_A^C{[v^A]}_\times\delta\theta^A
+             &&\text{for a right perturbation},\\
+        \delta(R_A^C v^A)
+         &\simeq-{[\widehat R_A^C v^A]}_\times\delta\theta^C
+             &&\text{for a left perturbation}.
+    \end{aligned}
+\end{equation}
+The first line uses $\delta\theta^A\times v^A=-v^A\times\delta\theta^A$.
+Both lines give the same physical change if their input errors are
+converted to the appropriate frames. For example, if $v^A$ is the fixed
+offset from a platform's origin to a point on the platform, these formulas
+give the point's displacement due to a small rotation about the origin.
+
+\paragraph{Jacobians of the exponential.}
+Suppose $\theta$ describes a finite turn and we change it to $\theta+h$.
+Here $h$ is what we add to the input vector. The actual change in
+orientation is found by comparing two rotations: the one for $\theta$
+and the one for $\theta+h$. To place the change on the right, undo the
+original rotation by multiplying by its inverse on the left. To place
+it on the left, multiply by that inverse on the right. Taking
+$\operatorname{Log}$ turns each relative rotation into a small vector.
+
+A Jacobian is the matrix of a first-order linear approximation. Here
+$J_r(\theta)$ and $J_l(\theta)$ convert the input change $h$ to the right
+and left output changes, respectively:
+\begin{equation}
+    \begin{aligned}
+        \operatorname{Log}\bigl(\exp(-{[\theta]}_\times)
+                                      \exp({[\theta+h]}_\times)\bigr)
+         &=J_r(\theta)h+O(\Vert h\Vert^2),\\
+        \operatorname{Log}\bigl(\exp({[\theta+h]}_\times)
+                                      \exp(-{[\theta]}_\times)\bigr)
+         &=J_l(\theta)h+O(\Vert h\Vert^2).
+    \end{aligned}
+\end{equation}
+When $h=0$ both relative rotations are the identity, even when
+$\theta$ describes a large turn. The terms $O(\Vert h\Vert^2)$
+mean the neglected error is bounded by a constant times $\Vert h\Vert^2$
+for small $h$ at fixed $\theta$. In quaternion notation the first line
+compares $\operatorname{Exp}(\theta+h)$ with $\operatorname{Exp}(\theta)$
+by forming
+$\operatorname{Log}(\operatorname{Exp}(-\theta)\otimes
+\operatorname{Exp}(\theta+h))$.
+
+One way to compute the Jacobians is to average the rotations along
+the turn. Acting on $h$, $J_l(\theta)$ averages versions of $h$ rotated
+through fractions of the original angle. The right Jacobian averages
+the same fractions in the opposite direction. These are averages of
+vectors evaluated at different angles, not new rotation matrices.
+The derivation is given at the end.
+\begin{equation}
+    J_r(\theta)=\int_0^1\exp(-s{[\theta]}_\times)\,ds,\qquad
+    J_l(\theta)=\exp({[\theta]}_\times)J_r(\theta)
+               =\int_0^1\exp(s{[\theta]}_\times)\,ds.
+\end{equation}
+Integrating Rodrigues' formula gives, for $\theta\ne0$,
+\begin{equation}
+    \begin{aligned}
+        J_r(\theta)
+         &=I-\frac{1-\cos\Vert\theta\Vert}{\Vert\theta\Vert^2}{[\theta]}_\times
+            +\frac{\Vert\theta\Vert-\sin\Vert\theta\Vert}{\Vert\theta\Vert^3}
+             {[\theta]}_\times^2,\\
+        J_l(\theta)
+         &=I+\frac{1-\cos\Vert\theta\Vert}{\Vert\theta\Vert^2}{[\theta]}_\times
+            +\frac{\Vert\theta\Vert-\sin\Vert\theta\Vert}{\Vert\theta\Vert^3}
+             {[\theta]}_\times^2 .
+    \end{aligned}
+\end{equation}
+Both equal $I$ at zero. Near zero, avoid subtracting nearly equal
+numbers by using the series
+\begin{equation}
+    \begin{aligned}
+        J_r(\theta)&=I-\tfrac12{[\theta]}_\times+\tfrac16{[\theta]}_\times^2
+                         +O(\Vert\theta\Vert^3),\\
+        J_l(\theta)&=I+\tfrac12{[\theta]}_\times+\tfrac16{[\theta]}_\times^2
+                         +O(\Vert\theta\Vert^3).
+    \end{aligned}
+\end{equation}
+At a half turn, both Jacobians are invertible. This does not contradict
+the sign ambiguity of the principal logarithm: that ambiguity arises
+when choosing a single shortest turn across the half-turn boundary.
+At a nonzero whole turn the Jacobians are singular: each perpendicular
+vector averages to zero over complete revolutions, while a vector along
+the axis is unchanged. The optional derivation below gives the scale
+on the perpendicular plane for any angle.
+
+\begin{example}
+    Set $\theta=(\pi/2)e_3$, where $e_1,e_2,e_3$ are the standard unit vectors.
+    In the first integral the integrand maps $e_1$ to
+    $\cos(s\pi/2)e_1-\sin(s\pi/2)e_2$. The left integral instead has
+    a plus sign before the sine. Therefore
+    \begin{equation}
+        J_r((\pi/2)e_3)e_1=\begin{bmatrix}2/\pi \\-2/\pi \\0\end{bmatrix},
+        \qquad
+        J_l((\pi/2)e_3)e_1=\begin{bmatrix}2/\pi \\2/\pi \\0\end{bmatrix}.
+    \end{equation}
+    For a finite-difference check, evaluate the defining logarithms at
+    $h=10^{-6}e_1$ and $h=-10^{-6}e_1$, subtract and divide by $2\cdot10^{-6}$.
+    The second components are approximately $-0.63661977$ and
+    $+0.63661977$, respectively. A test at the identity cannot detect
+    a swap: both matrices there are $I$.
+\end{example}
+
+\paragraph{Moving an error through a product.}
+When a fixed rotation multiplies on the left, a right perturbation on the
+original factor stays on the right, with unchanged coordinates.
+When a fixed rotation multiplies on the right, carry the perturbation
+through it by conjugation. For example, let $L$ be the frame of an
+instrument attached to the platform. Its mounting rotation $R_L^A$ is fixed.
+Then
+\begin{equation}
+    \bigl(\widehat R_A^C\exp({[\delta\theta^A]}_\times)\bigr)R_L^A
+    =\widehat R_A^C R_L^A
+       \exp({[{(R_L^A)}^T\delta\theta^A]}_\times).
+\end{equation}
+The local output increment has components \({(R_L^A)}^T\delta\theta^A\)
+in $L$, not the original components in $A$.
+
+\section{Angular velocity and attitude integration}
+
+Let $A$ be a moving body frame and $C$ a fixed frame. The angular velocity
+of $A$ relative to $C$ has components $\omega^A$ in $A$ and $\omega^C$
+in $C$, with $\omega^C=R_A^C\omega^A$. Over a short time $\Delta t$, the body's right rotation vector is
+approximately $\omega^A(t)\Delta t$. Replace its exponential by the
+identity plus the skew matrix, subtract the current attitude, and
+divide by $\Delta t$. In the limit this gives the first expression for the
+derivative below. Putting the same short rotation on the left gives
+the fixed-frame expression:
+\begin{equation}
+    \dot R_A^C(t)=R_A^C(t){[\omega^A(t)]}_\times
+                ={[\omega^C(t)]}_\times R_A^C(t).
+\end{equation}
+The quaternion version is
+\begin{equation}
+    \dot q_A^C(t)=\tfrac12 q_A^C(t)\otimes q\{\omega^A(t)\}
+                =\tfrac12 q\{\omega^C(t)\}\otimes q_A^C(t).
+\end{equation}
+The factor $1/2$ follows by differentiating the quaternion exponential
+at zero. With constant body-frame components on $[t,t+\Delta t]$,
+\begin{equation}
+    \begin{aligned}
+        R_A^C(t+\Delta t)&=R_A^C(t)\exp({[\omega^A]}_\times\Delta t),\\
+        q_A^C(t+\Delta t)&=q_A^C(t)\otimes\operatorname{Exp}(\omega^A\Delta t).
+    \end{aligned}
+\end{equation}
+With constant fixed-frame components the increment multiplies on the left.
+With a time-varying body rate, compose successive short increments on the
+right in time order; exponentiating the integrated rate as a single vector
+is not generally exact. It is exact when the rate matrices commute at all
+times, for example when all rates are parallel to a fixed body axis.
+
+\section{Worked example: following an attitude error}
+
+Consider a platform with body frame $A$ turning relative to a fixed
+frame $C$. An instrument with frame $L$ is rigidly attached to the platform.
+Here \emph{nominal} just means the reference orientation against which
+we measure an error. For a right error, multiply the nominal orientation
+by a small rotation on the right to get the true orientation. Equivalently,
+take the logarithm of the nominal inverse times the true rotation to find
+the error vector. We will follow that vector as the platform turns, as we
+describe the instrument's orientation, and as we change the reference.
+
+\subsection{Advance the two orientations}
+
+Number successive times by $k-1$ and $k$, separated by $\Delta t$.
+The nominal body rate $\bar\omega_k^A$ is constant over this interval.
+The true body rate, in its own body coordinates, is
+$\bar\omega_k^A+\delta\omega_k^A$. The starting right error
+$\delta\theta_{k-1}^A$ is expressed in the nominal body frame at the
+start of the interval. Advance each orientation using its own rate and
+compare them at time $k$. The resulting right error
+$\delta\theta_k^A$ is expressed in the nominal body frame at time $k$:
+\begin{equation}
+    \begin{aligned}
+        \delta\theta_k^A
+         &\simeq\exp(-{[\bar\omega_k^A]}_\times\Delta t)\delta\theta_{k-1}^A\\
+         &\quad+J_r(\bar\omega_k^A\Delta t)\,\Delta t\,\delta\omega_k^A .
+    \end{aligned}
+\end{equation}
+To see where the two terms come from, write the relative rotation
+explicitly. The nominal starting orientation cancels:
+\begin{equation}
+    \exp(-{[\bar\omega_k^A]}_\times\Delta t)
+    \exp({[\delta\theta_{k-1}^A]}_\times)
+    \exp({[\bar\omega_k^A+\delta\omega_k^A]}_\times\Delta t).
+\end{equation}
+Moving the starting error past the nominal turn rotates its coordinates
+by the inverse turn. The change in the rate within the last exponential
+contributes the second term by the definition of $J_r$. Both contributions
+are small rotations, so their vectors add to first order.
+
+\subsection{Express the error in the instrument frame}
+
+The instrument's nominal orientation is $\widehat R_{A,k}^C R_L^A$,
+and its true orientation is $R_{A,k}^C R_L^A$. The associated
+right error is the logarithm of the relative rotation
+\begin{equation}
+    {(\widehat R_{A,k}^C R_L^A)}^T R_{A,k}^C R_L^A .
+\end{equation}
+The formula for moving an error through a product gives
+\({(R_L^A)}^T\delta\theta_k^A\) in the instrument frame.
+This is the same orientation error, not an additional rotation.
+
+\subsection{Change the nominal orientation}
+
+Suppose we choose a correction vector $c^A$ and rotate the nominal
+orientation by that vector on the right, without changing the true
+orientation. If the true right error before the correction has
+coordinates $\delta\theta^A$, its coordinates about the new nominal
+orientation are
+\begin{equation}
+    \operatorname{Log}\bigl(
+        \exp(-{[c^A]}_\times)\exp({[\delta\theta^A]}_\times)
+    \bigr).
+\end{equation}
+If $\delta\theta^A=c^A$, the new error is zero. But when the old
+error is $c^A+h$ for a small vector $h$, the new error is approximately
+$J_r(c^A)h$, by the definition of $J_r$. Subtracting $c^A$ would
+give $h$ directly and would miss the effect of using a new reference.
+
+\begin{example}
+    Start with a small right roll error of $\varepsilon=0.01$ radians,
+    so the error vector is $\varepsilon e_1$. Let the platform make
+    a nominal positive quarter turn about the third body axis,
+    with no rate error. In the new body frame the error coordinates
+    are $-\varepsilon e_2$. Let the instrument mounting be another
+    positive quarter turn about the same axis. In its frame the
+    error coordinates are $-\varepsilon e_1$. These are descriptions
+    of the same error at different stages, not angles to add.
+
+    Now choose $c^A=-\varepsilon e_2$ to correct the nominal
+    orientation. If the old right error differs from this correction
+    by a small amount in direction $e_3$, that direction becomes
+    $J_r(-\varepsilon e_2)e_3$, approximately
+    $e_3+(\varepsilon/2)e_1$ to first order in $\varepsilon$.
+    Even when the correction removes the main error, it can change
+    the direction of a small discrepancy around it.
+\end{example}
+
+\section{Optional derivations and extensions}
+
+\paragraph{Deriving the Jacobian integrals.}
+To derive the matrices, let $Y(s)$ be the derivative at $\varepsilon=0$
+of $\exp(s(S+\varepsilon T))$, for square matrices $S,T$.
+For fixed $\varepsilon$, the derivative in $s$ of that exponential
+equals $(S+\varepsilon T)\exp(s(S+\varepsilon T))$, by the series
+identity above. Differentiate this in $\varepsilon$ at zero:
+\begin{equation}
+    Y'(s)=S Y(s)+T\exp(sS),\qquad Y(0)=0,\qquad
+    \exp(-S)Y(1)=\int_0^1\exp(-sS)T\exp(sS)\,ds.
+\end{equation}
+By the product rule, the derivative of $\exp(-sS)Y(s)$ is
+$\exp(-sS)T\exp(sS)$: the two terms containing $SY(s)$ cancel.
+Integrating from $0$ to $1$ gives the last equality.
+Take $S={[\theta]}_\times$ and $T={[h]}_\times$. The skew change of
+frame at the start of this section turns the integrand into the skew
+matrix of $\exp(-s{[\theta]}_\times)h$. Near the identity,
+$\exp({[v]}_\times)=I+{[v]}_\times+O(\Vert v\Vert^2)$, so taking the
+rotation logarithm to first order just reads out this vector.
+This gives the integral for $J_r$. To get $J_l$, move the resulting
+right increment to the left by rotating it through $\theta$.
+
+For $\theta\ne0$, both integrals leave the axis unchanged. On the
+perpendicular plane they integrate the sine and cosine from the planar
+example. The resulting coefficients are
+$\sin(\Vert\theta\Vert)/\Vert\theta\Vert$ for the original direction
+and $\pm(1-\cos\Vert\theta\Vert)/\Vert\theta\Vert$ for the quarter-turned
+direction. The length scale is the square root of the sum of their
+squares, namely $2|\sin(\Vert\theta\Vert/2)|/\Vert\theta\Vert$.
+It is $2/\pi$ at a half turn and zero at nonzero whole turns.
+
+\paragraph{General quaternion exponential and logarithm.}
+This is separate from the rotation-vector map $\operatorname{Exp}$.
+To exponentiate a quaternion, use the scalar exponential series
+with powers taken under $\otimes$ and with the identity quaternion $e$
+as the constant term. For scalar part $w$ and vector part $v$ this gives
+\begin{equation}
+    \exp\left(\begin{bmatrix}w\\v\end{bmatrix}\right)
+    =e^w\begin{bmatrix}
+        \cos\Vert v\Vert \\
+        \dfrac{\sin\Vert v\Vert}{\Vert v\Vert}v
+    \end{bmatrix}.
+\end{equation}
+At $v=0$ the vector part is zero. This follows by separating the commuting
+real and pure parts. The square of the pure part $q\{v\}$ is
+$-\Vert v\Vert^2e$, so the odd and even powers again give sine and
+cosine. In particular, the rotation-vector map is
+$\operatorname{Exp}(\theta)=\exp(q\{\theta/2\})$.
+For $v\ne0$, one logarithm has scalar part $\log\Vert q\Vert$ and
+vector part $\operatorname{atan2}(\Vert v\Vert,w)v/\Vert v\Vert$.
+On the positive real axis use the real logarithm. At negative real
+quaternions the imaginary axis of the logarithm is not unique, and
+zero has no logarithm. This quaternion logarithm differs from
+$\operatorname{Log}$ above, which describes a physical rotation and
+includes the half-angle and sign conventions.
+
+\paragraph{Why small rotations do not add exactly.}
+To first order, combining two small turns adds their rotation vectors.
+At second order, the order matters. For small $u$ and $v$, the first
+correction is
+\begin{equation}
+    \operatorname{Log}\bigl(\exp({[u]}_\times)\exp({[v]}_\times)\bigr)
+    =u+v+\tfrac12 u\times v+O\bigl({(\Vert u\Vert+\Vert v\Vert)}^3\bigr).
+\end{equation}
+To derive it, expand both exponentials on the left into powers.
+The sum of the two skew matrices is the linear term. The quadratic terms are
+\(\frac12{[u]}_\times^2+{[u]}_\times{[v]}_\times+\frac12{[v]}_\times^2\).
+Now ask which single rotation vector has an exponential with that
+same expansion. Its linear term must be $u+v$. The exponential of
+$u+v$ already supplies \(\frac12{({[u]}_\times+{[v]}_\times)}^2\)
+at second order. The missing term is half the commutator,
+which is the skew matrix of $\frac12 u\times v$.
+The remainder is cubic in the combined size of $u$ and $v$.
+This is the first correction in the Baker-Campbell-Hausdorff formula.
+For rotations about the same axis, the matrices commute; their
+exponentials combine by exact addition, with the usual angle wrap
+if the sum is outside the chosen branch.
+
+For further discussion of these conventions, see~\cite{QuatKinESKF,MicroLieTheory}.
+
+\begin{thebibliography}{999}
+    \bibitem{QuatKinESKF}
+    Joan Sol\`a. \textit{Quaternion kinematics for the error-state Kalman filter}. 2017.\ \href{https://arxiv.org/abs/1711.02508}{arXiv:1711.02508}.
+
+    \bibitem{MicroLieTheory}
+    Joan Sol\`a, Jeremie Deray, and Dinesh Atchuthan.
+    \textit{A micro Lie theory for state estimation in robotics}.
+    \href{https://arxiv.org/abs/1812.01537}{arXiv:1812.01537}.
+
+\end{thebibliography}
+
+\end{document}
